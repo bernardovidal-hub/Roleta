@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Roleta de escolhas</title>
+<meta name="claude:search" content="Roleta de escolhas para sortear uma opção. A pessoa digita as opções, gira uma roda colorida e vê a escolhida. Funciona no celular e no computador.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#e9f1ff;--surface:#fff;--ink:#17204a;--muted:#545d82;--accent:#3b36c4;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#121633;--surface:#1d2349;--ink:#eef0ff;--muted:#aab1da;--accent:#ffd447;--on:#17204a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#121633;--surface:#1d2349;--ink:#eef0ff;--muted:#aab1da;--accent:#ffd447;--on:#17204a}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Bricolage Grotesque',system-ui,sans-serif}
+main{max-width:920px;margin:0 auto;padding:20px 16px;display:grid;gap:24px}
+h1{margin:0;font-size:2rem;font-weight:800;grid-column:1/-1}
+@media (min-width:720px){main{grid-template-columns:1.3fr 1fr;align-items:start}}
+.palco{text-align:center}
+.roda{position:relative;max-width:460px;margin:0 auto}
+canvas{width:100%;aspect-ratio:1;display:block}
+.ponteiro{position:absolute;top:-6px;left:50%;margin-left:-16px;border:16px solid transparent;border-top:32px solid var(--ink);border-bottom:0}
+#resultado{min-height:2.6em;margin:12px 0;font-size:1.6rem;font-weight:800;overflow-wrap:anywhere}
+button{font:inherit;font-weight:600;border-radius:999px;padding:12px 20px;border:2px solid var(--accent);background:transparent;color:var(--ink);cursor:pointer}
+#girar{background:var(--accent);color:var(--on);font-size:1.3rem;width:100%;max-width:320px}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,textarea:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+label{display:block;font-weight:600;margin-bottom:8px}
+textarea{width:100%;min-height:220px;font:inherit;font-size:1rem;padding:14px;border-radius:14px;border:2px solid var(--muted);background:var(--surface);color:var(--ink);resize:vertical}
+p.ajuda{color:var(--muted);margin:8px 0 16px}
+#remover{margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Roleta de escolhas</h1>
+  <section class="palco">
+    <div class="roda"><canvas id="c" width="900" height="900" role="img" aria-label="Roleta com as opções"></canvas><div class="ponteiro"></div></div>
+    <div id="resultado" aria-live="polite"></div>
+    <button id="girar">Girar</button><br>
+    <button id="remover" hidden>Remover a sorteada</button>
+  </section>
+  <section>
+    <label for="op">Suas opções</label>
+    <textarea id="op" placeholder="Pizza&#10;Hambúrguer&#10;Sushi"></textarea>
+    <p class="ajuda">Digite uma opção por linha (no mínimo 2).</p>
+    <button id="limpar">Apagar tudo</button>
+  </section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const c=$('c'),x=c.getContext('2d'),op=$('op');
+const cores=['#ffd447','#ff7a9c','#5fd3c4','#8fb4ff','#ffa25c','#c9a2ff'];
+const TAU=Math.PI*2;
+let rot=0,girando=false,vencedora=-1;
+
+try{const s=localStorage.getItem('roleta');op.value=s===null?'Pizza\nHambúrguer\nSushi\nLasanha':s}catch(e){op.value='Pizza\nHambúrguer\nSushi\nLasanha'}
+const lista=()=>op.value.split('\n').map(t=>t.trim()).filter(Boolean);
+const salvar=()=>{try{localStorage.setItem('roleta',op.value)}catch(e){}};
+const acaso=()=>crypto.getRandomValues(new Uint32Array(1))[0]/4294967296;
+
+function desenhar(){
+  const l=lista(),n=l.length,r=440;
+  x.clearRect(0,0,900,900);
+  x.save();x.translate(450,450);x.rotate(rot-Math.PI/2);
+  const a=TAU/(n||1);
+  for(let i=0;i<Math.max(n,1);i++){
+    x.beginPath();x.moveTo(0,0);x.arc(0,0,r,i*a,(i+1)*a);x.closePath();
+    x.fillStyle=n?cores[(i===n-1&&n>1&&i%6===0)?3:i%6]:'#b9c0d8';x.fill();
+    if(!n)continue;
+    x.save();x.rotate((i+.5)*a);
+    const t=Math.max(14,Math.min(42,r*a*.35));
+    x.font=`600 ${t}px 'Bricolage Grotesque',sans-serif`;
+    x.fillStyle='#17204a';x.textAlign='right';x.textBaseline='middle';
+    let s=l[i];
+    if(x.measureText(s).width>320){while(s&&x.measureText(s+'…').width>320)s=s.slice(0,-1);s+='…'}
+    x.fillText(s,r-24,0);x.restore();
+  }
+  x.beginPath();x.arc(0,0,48,0,TAU);x.fillStyle='#17204a';x.fill();
+  x.lineWidth=10;x.strokeStyle='#fff';x.stroke();
+  x.restore();
+}
+
+function atualizar(){
+  $('girar').disabled=girando||lista().length<2;
+  op.disabled=$('limpar').disabled=girando;
+  desenhar();
+}
+
+$('girar').onclick=()=>{
+  const l=lista(),n=l.length;if(n<2||girando)return;
+  girando=true;$('resultado').textContent='';$('remover').hidden=true;
+  vencedora=Math.floor(acaso()*n);
+  const a=TAU/n,alvo=((-(vencedora+.1+acaso()*.8)*a)%TAU+TAU)%TAU;
+  const ini=rot,fim=ini+TAU*6+((alvo-ini)%TAU+TAU)%TAU;
+  const dur=matchMedia('(prefers-reduced-motion: reduce)').matches?1:4500;
+  let t0;atualizar();
+  requestAnimationFrame(function passo(t){
+    t0??=t;const p=Math.min((t-t0)/dur,1);
+    rot=ini+(fim-ini)*(1-Math.pow(1-p,4));desenhar();
+    if(p<1)return requestAnimationFrame(passo);
+    girando=false;$('resultado').textContent='Deu: '+l[vencedora];
+    $('remover').hidden=false;atualizar();
+  });
+};
+const reset=()=>{vencedora=-1;$('resultado').textContent='';$('remover').hidden=true;salvar();atualizar()};
+op.oninput=reset;
+$('remover').onclick=()=>{const l=lista();l.splice(vencedora,1);op.value=l.join('\n');reset()};
+$('limpar').onclick=()=>{op.value='';reset();op.focus()};
+atualizar();
+document.fonts?.ready.then(desenhar);
+</script>
+</body>
+</html>
